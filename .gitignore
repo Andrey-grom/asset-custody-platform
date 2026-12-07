@@ -1,0 +1,29 @@
+# Environment
+.env
+.env.local
+!.env.example
+
+# Go
+bin/
+services/custody/custody
+*.exe
+*.test
+*.out
+coverage.out
+vendor/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+npm-debug.log*
+.eslintcache
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Logs
+*.log

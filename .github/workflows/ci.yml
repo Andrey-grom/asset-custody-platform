@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  # setup-go, setup-node, and the Docker layer cache write to the Actions cache.
+  actions: write
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  custody:
+    name: custody
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.4"
+          cache-dependency-path: services/custody/go.sum
+      - name: gofmt
+        working-directory: services/custody
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then
+            echo "gofmt needed:"
+            echo "$out"
+            exit 1
+          fi
+      - name: go vet
+        working-directory: services/custody
+        run: go vet ./...
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: services/custody
+          args: --timeout=5m
+      - name: go test
+        working-directory: services/custody
+        run: go test -race -count=1 ./...
+
+  audit:
+    name: audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/audit
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/audit/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+  admin:
+    name: admin
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/admin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/admin/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  images:
+    name: docker images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build custody image
+        uses: docker/build-push-action@v7
+        with:
+          context: services/custody
+          push: false
+          provenance: false
+          tags: asset-custody/custody:ci
+          cache-from: type=gha,scope=custody
+          cache-to: type=gha,scope=custody,mode=max
+      - name: Build audit image
+        uses: docker/build-push-action@v7
+        with:
+          context: services/audit
+          push: false
+          provenance: false
+          tags: asset-custody/audit:ci
+          cache-from: type=gha,scope=audit
+          cache-to: type=gha,scope=audit,mode=max
+      - name: Build admin image
+        uses: docker/build-push-action@v7
+        with:
+          context: web/admin
+          push: false
+          provenance: false
+          tags: asset-custody/admin:ci
+          cache-from: type=gha,scope=admin
+          cache-to: type=gha,scope=admin,mode=max
