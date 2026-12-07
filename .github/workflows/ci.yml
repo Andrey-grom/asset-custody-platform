@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  # setup-go, setup-node, and the Docker layer cache write to the Actions cache.
-  actions: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
